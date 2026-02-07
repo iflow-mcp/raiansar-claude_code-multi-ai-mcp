@@ -18,18 +18,37 @@ sys.stderr = os.fdopen(sys.stderr.fileno(), 'w', 1)
 __version__ = "1.0.0"
 
 # Load credentials
-SCRIPT_DIR = Path(__file__).parent
-CREDENTIALS_FILE = SCRIPT_DIR / "credentials.json"
+SCRIPT_DIR = Path(__file__).parent.resolve()
+CWD = Path.cwd().resolve()
 
-try:
-    with open(CREDENTIALS_FILE, 'r') as f:
-        CREDENTIALS = json.load(f)
-except Exception as e:
+# Try multiple locations for credentials.json
+# 1. User home directory (for uvx installations)
+# 2. Script directory (for local development)
+# 3. Current working directory
+CREDENTIALS_PATHS = [
+    Path.home() / ".claude-mcp-servers" / "multi-ai-collab" / "credentials.json",
+    SCRIPT_DIR / "credentials.json",
+    CWD / "credentials.json",
+]
+
+CREDENTIALS = None
+CREDENTIALS_FILE = None
+for cred_path in CREDENTIALS_PATHS:
+    try:
+        if cred_path.exists():
+            with open(cred_path, 'r') as f:
+                CREDENTIALS = json.load(f)
+            CREDENTIALS_FILE = cred_path
+            break
+    except Exception:
+        continue
+
+if CREDENTIALS is None:
     print(json.dumps({
         "jsonrpc": "2.0",
         "error": {
             "code": -32603,
-            "message": f"Failed to load credentials.json: {str(e)}"
+            "message": f"Failed to load credentials.json. Tried paths: {[str(p) for p in CREDENTIALS_PATHS]}"
         }
     }), file=sys.stdout, flush=True)
     sys.exit(1)
